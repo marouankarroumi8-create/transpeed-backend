@@ -1,0 +1,81 @@
+# Déployer le backend TRANSPEED en ligne (simple) — Render
+
+Objectif : avoir une **sauvegarde partagée en ligne** (et le suivi livreurs) accessible depuis
+n'importe quel appareil. On utilise **Render** : un fichier `render.yaml` crée automatiquement
+le **serveur** + la **base PostgreSQL**. Le serveur **crée ses tables tout seul** (rien à taper).
+
+Il faut deux comptes gratuits (GitHub + Render) et un seul dépôt de fichiers. Ensuite, tout est automatique.
+
+---
+
+## Étape 1 — Mettre le code sur GitHub (une fois)
+1. Créez un compte sur https://github.com (gratuit).
+2. Cliquez **New repository** → nom : `transpeed-backend` → **Public** → **Create repository**.
+3. Sur la page du dépôt, cliquez **« uploading an existing file »**.
+4. Décompressez `transpeed-backend.zip` (fourni) et **glissez son contenu** dans la zone :
+   - le fichier **`render.yaml`**
+   - le dossier **`backend`** (avec server.js, package.json, etc.)
+5. Cliquez **Commit changes**.
+
+## Étape 2 — Déployer sur Render (une fois)
+1. Créez un compte sur https://render.com → **« Sign in with GitHub »** (le plus simple).
+2. En haut : **New +** → **Blueprint**.
+3. Sélectionnez le dépôt **transpeed-backend** → Render lit `render.yaml` → **Apply**.
+4. Render crée **transpeed-db** (PostgreSQL) puis **transpeed-backend** (serveur). Patientez 3–5 min
+   jusqu'à l'état **Live**.
+5. Ouvrez le service **transpeed-backend** et **copiez son URL**, du type
+   `https://transpeed-backend.onrender.com`.
+6. Test rapide : ouvrez `https://…onrender.com/api/health` → vous devez voir `{"ok":true,"db":true}`.
+
+## Étape 3 — Brancher l'app
+Dans TRANSPEED, onglet **Sauvegarde → Sauvegarde partagée** :
+- **URL du backend** = votre URL Render (`https://transpeed-backend.onrender.com`)
+- **Sauver en base** : envoie la journée en ligne. **Charger** : la récupère (sur n'importe quel appareil).
+
+La même URL sert aussi :
+- au **Suivi livreurs** (onglet Suivi → `https://…onrender.com/api/progress`),
+- au **suivi auto AfterShip / export LDS** (voir SUIVI-TRACKING-API.md / SUIVI-LDS.md).
+
+---
+
+## Activer le suivi en ligne (optionnel)
+Dans Render → service **transpeed-backend** → onglet **Environment** → **Add Environment Variable** :
+- AfterShip : `TRACK_API_KEY`, `TRACK_PROVIDER=aftership`, `TRACK_COURIER=cainiao`
+- ou export LDS par e-mail : `LDS_IMAP_HOST`, `LDS_IMAP_USER`, `LDS_IMAP_PASS`
+Render redéploie automatiquement après ajout.
+
+## À savoir (honnête)
+- **Mise en veille** : sur l'offre gratuite, le serveur s'endort après ~15 min d'inactivité ; la
+  **première requête** le réveille (30–60 s), ensuite c'est rapide. Sans gravité pour un usage quotidien.
+- **Base gratuite limitée dans le temps** : la PostgreSQL gratuite de Render a une durée de vie limitée
+  (Render peut la supprimer après quelques semaines). Pour une sauvegarde durable, prévoyez l'offre payante
+  (~7 $/mois) ou un Postgres gratuit ailleurs (Neon, Supabase) — il suffira de coller son `DATABASE_URL`
+  dans les variables d'environnement.
+- La **sauvegarde automatique locale** (sur l'appareil) reste active en plus : ceinture + bretelles.
+- Données stockées en **JSON par date** ; sauver une même date la remplace.
+
+## Alternative (sans GitHub)
+Render/Railway demandent un dépôt Git. Si vous préférez, je peux vous préparer une variante
+**Railway** (même principe) — dites-le-moi.
+
+# Déploiement automatique sur Render : crée le serveur + la base PostgreSQL.
+databases:
+  - name: transpeed-db
+    plan: free
+
+services:
+  - type: web
+    name: transpeed-backend
+    env: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: transpeed-db
+          property: connectionString
+      - key: PGSSL
+        value: "0"
